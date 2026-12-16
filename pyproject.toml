@@ -5,11 +5,20 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "grinder-core"
 version = "0.1.0"
-dependencies = []
+dependencies = [
+    "mrcfile>=1.5.4",
+    "numpy>=2.4.0",
+    "pandas>=3.0.0",
+    "polars[all]>=1.39.0",
+    "scikit-image>=0.26.0",
+    "star_gate @ git+https://github.com/crazybiocomputing/star_gate@main",
+    "typer>=0.24.0"
+]
 
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [project.scripts]
-grinder = "grinder_core.cli:main"  # Registers the main 'grinder' command
+grr_tif2mrc = "grinder_core.grr_tif2mrc:main"
+gvz_class3d = "grinder_core.dataviz.gvz_class3d:main"

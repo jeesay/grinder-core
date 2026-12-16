@@ -30,6 +30,10 @@ SHELL_METRICS = (
     "rlnSpectralOrientabilityContribution",
 )
 
+def read_star_blocks(file_path: str) -> dict[sg.Block]:
+    cargo = sg.StarGate()
+    cargo.read(file_path)
+    return cargo.db
 
 def discover_iterations(job_dir: Path) -> list[int]:
     iters: set[int] = set()
@@ -375,7 +379,7 @@ def build_payload(job_dir: Path) -> dict[str, Any]:
 
 
 @app.command()
-def main(
+def run(
     job_dir: Annotated[
         Path,
         typer.Argument(
@@ -400,19 +404,23 @@ def main(
         typer.Option(
             "--indent",
             min=0,
-            max=8,
+            max=4,
             help="JSON indentation level.",
         ),
     ] = 2,
 ) -> None:
     """Extract shell matrices, class distributions, and optimiser convergence data to JSON."""
     payload = build_payload(job_dir)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(payload, indent=indent), encoding="utf-8")
+    # Save File
+    with open(Path(job_dir) / output) as f:
+        f.write_text(json.dumps(payload, indent=indent), encoding="utf-8")
     typer.echo(
         f"Wrote {output} ({len(payload['iterations'])} iterations, {len(payload['classes'])} classes)"
     )
 
-
-if __name__ == "__main__":
+def main() -> None:
     app()
+
+    
+if __name__ == "__main__":
+    main()
