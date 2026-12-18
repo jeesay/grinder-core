@@ -31,8 +31,10 @@ SHELL_METRICS = (
 )
 
 def read_star_blocks(file_path: str) -> dict[sg.Block]:
+    print('Load... ',file_path)
     cargo = sg.StarGate()
     cargo.read(file_path)
+    print('Done!',cargo.db.keys())
     return cargo.db
 
 def discover_iterations(job_dir: Path) -> list[int]:
@@ -66,9 +68,9 @@ def build_shell_matrices_df(
         frames: list[pd.DataFrame] = []
 
         for it in iterations:
-            blocks = models_by_iter[it]
+            blocks : dict[sg.Block] = models_by_iter[it]
             # In StarGate, get the table as a pandas DataFrame
-            table = blocks.datablock(cls_block).table().df.copy()
+            table = blocks[cls_block].table().df.copy()
             if table.empty:
                 continue
 
@@ -150,8 +152,9 @@ def build_distribution_evolution_df(
     long_frames: list[pd.DataFrame] = []
 
     for it in iterations:
+        print('Iteration:',it)
         model_blocks = models_by_iter[it]
-        cls_df = model_blocks.datablock("model_classes").table().df.copy()
+        cls_df = model_blocks["model_classes"].table().df.copy()
         if cls_df.empty:
             continue
 
@@ -171,6 +174,8 @@ def build_distribution_evolution_df(
                 cls_df["rlnClassDistribution"], errors="coerce"
             )
 
+        print(cls_df)
+        # Read `run_it<it>_data.star` to get exact ptcls distribution
         data_path = job_dir / f"run_it{it:03d}_data.star"
         has_data_star = data_path.exists()
         exact_map: dict[int, int] = {}
@@ -181,7 +186,7 @@ def build_distribution_evolution_df(
                 data_blocks = data_by_iter[it]
             else:
                 data_blocks = read_star_blocks(data_path)
-            part_df = data_blocks.datablock("particles").table().df
+            part_df = data_blocks["particles"].table().df
             n_total = len(part_df)
             if not part_df.empty and "rlnClassNumber" in part_df.columns:
                 vc = (
@@ -348,7 +353,7 @@ def build_optimiser_convergence_df(
 def _discover_class_blocks(models_by_iter: dict[int, Any]) -> list[str]:
     class_blocks: set[str] = set()
     for db in models_by_iter.values():
-        for name in db.datablock_names():
+        for name in [b.id for b in db.values()]:
             if re.fullmatch(r"model_class_\d+", name):
                 class_blocks.add(name)
     return sorted(class_blocks, key=lambda name: int(name.rsplit("_", 1)[1]))
@@ -358,23 +363,29 @@ def build_payload(job_dir: Path) -> dict[str, Any]:
     iterations = discover_iterations(job_dir)
     iter_labels = [f"it{it:03d}" for it in iterations]
     # Read STAR files
-    cargo = sg.StarGate()
-    models_by_iter = {
-        it: cargo.read(job_dir / f"run_it{it:03d}_model.star").db
-        for it in iterations
-    }
-    sorted_class_blocks = _discover_class_blocks(models_by_iter)
+    models_by_iter = {}
+    for it in iterations:
+        print('Iteration',it)
+        cargo = sg.StarGate()
+        cargo.read(job_dir / f"run_it{it:03d}_model.star")
+        print(cargo.db.keys())
+        models_by_iter[it] = cargo.db
 
+    sorted_class_blocks = _discover_class_blocks(models_by_iter)
+    print('sorted_class_blocks... Done!')
+    shells = build_shell_matrices_df(models_by_iter, iterations, sorted_class_blocks)
+    print('shells... Done!')
+    distrib = build_distribution_evolution_df(job_dir, models_by_iter, iterations)
+    print('Distribution... Done!')
+    convergence = build_optimiser_convergence_df(job_dir, iterations, read_star_blocks)
     return {
         "job_directory": str(job_dir),
         "iterations": iterations,
         "iteration_labels": iter_labels,
         "classes": [c.replace("model_", "") for c in sorted_class_blocks],
-        "shell_matrices": build_shell_matrices_df(models_by_iter, iterations, sorted_class_blocks),
-        "class_distribution_evolution": build_distribution_evolution_df(
-            job_dir, models_by_iter, iterations
-        ),
-        "optimiser_convergence": build_optimiser_convergence_df(job_dir, iterations, read_star_blocks),
+        "shell_matrices": shells,
+        "class_distribution_evolution": distrib,
+        "optimiser_convergence": convergence,
     }
 
 
@@ -412,8 +423,8 @@ def run(
     """Extract shell matrices, class distributions, and optimiser convergence data to JSON."""
     payload = build_payload(job_dir)
     # Save File
-    with open(Path(job_dir) / output) as f:
-        f.write_text(json.dumps(payload, indent=indent), encoding="utf-8")
+    with open(Path(job_dir) / output, 'w', encoding='utf-8') as f:
+        json.dump(payload, f, ensure_ascii=False, indent=indent)
     typer.echo(
         f"Wrote {output} ({len(payload['iterations'])} iterations, {len(payload['classes'])} classes)"
     )
@@ -421,6 +432,6 @@ def run(
 def main() -> None:
     app()
 
-    
+
 if __name__ == "__main__":
     main()
