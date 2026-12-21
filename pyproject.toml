@@ -6,9 +6,13 @@ build-backend = "setuptools.build_meta"
 name = "grinder-core"
 version = "0.1.0"
 dependencies = [
+    "gpuinfo>=1.0.0a7",
+    "gputil @ git+https://github.com/anderskm/gputil.git",
+    "psutil>=6.0.0",
     "mrcfile>=1.5.4",
     "numpy>=2.4.0",
     "pandas>=3.0.0",
+    "py-cpuinfo>=9.0.0",
     "polars[all]>=1.39.0",
     "scikit-image>=0.26.0",
     "star_gate @ git+https://github.com/crazybiocomputing/star_gate@main",
@@ -20,5 +24,6 @@ dependencies = [
 where = ["src"]
 
 [project.scripts]
+grr_sysinfo = "grinder_core.grr_sysinfo:app"
 grr_tif2mrc = "grinder_core.grr_tif2mrc:main"
 gvz_class3d = "grinder_core.dataviz.gvz_class3d:main"
